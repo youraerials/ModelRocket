@@ -6,6 +6,10 @@ shell=/usr/share/rocket/apps/shell
 # started there (and anything they launch) can open windows
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null &
 
+# High-density screens are drawn larger (2x on a laptop panel around 200 dpi).
+# Done before the shell starts so it comes up at the right size.
+rocket-display apply 2>/dev/null
+
 rocketjs $shell/wallpaper.js &
 
 # The panel is restarted if it ever exits, for as long as this compositor

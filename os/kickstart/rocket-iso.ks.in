@@ -27,6 +27,20 @@ reboot
 %addon com_redhat_kdump --disable
 %end
 
+# A machine whose clock battery has run down starts up years in the past.
+# Package signatures made after that date then fail to verify ("Signature ...
+# BAD" for every package) and nothing can be installed. With no network there
+# is no time server to ask, so if the clock is behind the day this ISO was
+# built, move it up to that day; the real time is set once the system is online.
+%pre --log=/tmp/ks-pre-clock.log
+built=@BUILD_EPOCH@
+if [ "$(date +%s)" -lt "$built" ]; then
+  echo "clock was $(date -u); setting it to the ISO build date"
+  date -u -s "@$built"
+  hwclock --systohc --utc || true
+fi
+%end
+
 %packages --excludedocs
 @core
 modelrocket

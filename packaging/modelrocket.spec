@@ -18,12 +18,12 @@ BuildRequires:  wayland-devel wayland-protocols-devel libxkbcommon-devel cairo-d
 BuildRequires:  default-fonts-core-sans
 
 # The compositor and what it needs to put pixels on screen
-Requires:       labwc wlroots mesa-dri-drivers adwaita-cursor-theme xkeyboard-config
+Requires:       labwc wlr-randr foot wlroots mesa-dri-drivers adwaita-cursor-theme xkeyboard-config
 Requires:       google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts default-fonts-core-sans default-fonts-core-mono
 # Containers, apps, and the tools the scripts and services.js call
 Requires:       podman flatpak curl jq util-linux procps-ng polkit dbus-daemon
-# Wi-Fi setup in the Welcome app
-Requires:       NetworkManager NetworkManager-wifi
+# Wi-Fi setup in the Welcome app, and the PCI id list it names the graphics hardware from
+Requires:       NetworkManager NetworkManager-wifi hwdata
 
 %description
 rocketjs runs JavaScript apps written with the Rocket UI framework (a port of
@@ -61,6 +61,7 @@ ROCKET_LIB=%{buildroot}%{_datadir}/rocket/lib %{buildroot}%{_bindir}/rocketjs \
 %{_bindir}/rocket-launcher
 %{_bindir}/rocket-llm
 %{_bindir}/rocket-theme
+%{_bindir}/rocket-display
 %{_libexecdir}/rocket-session
 %{_datadir}/rocket
 %dir %{_sysconfdir}/rocket
@@ -72,3 +73,4 @@ ROCKET_LIB=%{buildroot}%{_datadir}/rocket/lib %{buildroot}%{_bindir}/rocketjs \
 %{_sysconfdir}/systemd/system/rocket-session.service
 %{_sysconfdir}/containers/systemd/users/rocket-llm.container
 %ghost %{_datadir}/themes/Rocket
+%ghost %{_sysconfdir}/xdg/foot

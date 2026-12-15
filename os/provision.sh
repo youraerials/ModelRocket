@@ -13,6 +13,8 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 USER_NAME="${ROCKET_USER:-rocket}"
 LABWC_VERSION=0.8.4
+RANDR_VERSION=0.5.0
+FOOT_VERSION=1.28.0
 STAGE="${1:-all}"
 
 log() { echo "== $*"; }
@@ -63,6 +65,34 @@ stage_labwc() {
   rm -rf "$work"
 }
 
+# wlr-randr sets display scale; not packaged in EPEL 10
+stage_randr() {
+  if [ -x /usr/bin/wlr-randr ]; then return; fi
+  log "building wlr-randr $RANDR_VERSION"
+  local work=/var/tmp/wlr-randr-build
+  rm -rf "$work"
+  git clone -q --depth 1 --branch "v$RANDR_VERSION" https://gitlab.freedesktop.org/emersion/wlr-randr.git "$work"
+  meson setup "$work/build" "$work" --prefix=/usr --buildtype=release --wrap-mode=nodownload
+  ninja -C "$work/build" install
+  rm -rf "$work"
+}
+
+# foot, the terminal; not packaged in EPEL 10. Its two libraries are built in.
+stage_foot() {
+  if [ -x /usr/bin/foot ]; then return; fi
+  log "building foot $FOOT_VERSION"
+  dnf -y -q install pixman-devel fontconfig-devel freetype-devel harfbuzz-devel utf8proc-devel
+  local work=/var/tmp/foot-build
+  rm -rf "$work"
+  git clone -q --depth 1 --branch "$FOOT_VERSION" https://codeberg.org/dnkl/foot.git "$work"
+  git clone -q --depth 1 --branch 3.3.3 https://codeberg.org/dnkl/fcft.git "$work/subprojects/fcft"
+  git clone -q --depth 1 --branch 1.1.0 https://codeberg.org/dnkl/tllist.git "$work/subprojects/tllist"
+  meson setup "$work/build" "$work" --prefix=/usr --sysconfdir=/etc --buildtype=release \
+    --wrap-mode=nodownload --default-library=static -Ddocs=disabled -Dterminfo=disabled -Dfcft:docs=disabled
+  ninja -C "$work/build" install
+  rm -rf "$work" /etc/xdg/foot/foot.ini
+}
+
 stage_runtime() {
   log "building rocketjs"
   make -C "$SRC/runtime" -j"$(nproc)"
@@ -73,7 +103,7 @@ stage_runtime() {
 stage_system() {
   log "system files"
   cp -r "$SRC/os/rootfs/." /
-  chmod 755 /usr/libexec/rocket-session /usr/bin/rocket /usr/bin/rocket-launcher /usr/bin/rocket-llm /usr/bin/rocket-theme
+  chmod 755 /usr/libexec/rocket-session /usr/bin/rocket /usr/bin/rocket-launcher /usr/bin/rocket-llm /usr/bin/rocket-theme /usr/bin/rocket-display
   rocket-theme apply --system
   restorecon -R /etc/xdg/labwc /etc/systemd/system/rocket-session.service /usr/libexec/rocket-session \
     /usr/bin/rocket /usr/bin/rocket-launcher /usr/bin/rocket-llm /usr/share/themes/Rocket /usr/share/rocket \
@@ -95,7 +125,7 @@ stage_system() {
 }
 
 if want packages; then stage_packages; fi
-if want labwc; then stage_labwc; fi
+if want labwc; then stage_labwc; stage_randr; stage_foot; fi
 if want runtime; then stage_runtime; fi
 if want system; then stage_system; fi
 log "done ($STAGE). Reboot, or: systemctl restart rocket-session"

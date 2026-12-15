@@ -8,6 +8,9 @@ case "${1:-}" in
     name="${1:?usage: rocket run NAME}"; shift
     if [ -f "$name" ]; then exec rocketjs "$name" "$@"; fi
     if [ -f "$APPS/$name.js" ]; then exec rocketjs "$APPS/$name.js" "$@"; fi
+    # An entry in apps.json that is a program rather than a Rocket app
+    mapfile -t cmd < <(jq -r --arg id "$name" '.[] | select(.id == $id) | .command // empty | .[]' "$APPS/apps.json")
+    if [ "${#cmd[@]}" -gt 0 ]; then exec "${cmd[@]}" "$@"; fi
     echo "rocket: no app called $name" >&2; exit 1 ;;
   list)
     jq -r '.[] | "\(.id)\t\(.name)"' "$APPS/apps.json" ;;

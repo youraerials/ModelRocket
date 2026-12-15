@@ -13,11 +13,113 @@ const catalog = (function () {
   try { return JSON.parse(Rocket.fs.readFile(CATALOG_PATH) || "[]"); } catch (e) { return []; }
 })();
 
-// Installed memory in GB, to suggest a model the machine can hold
+// ----- this computer -----
+// What the machine has, so the choice of model can be an informed one.
+
 const ramGB = (function () {
   const m = /MemTotal:\s+(\d+)/.exec(Rocket.fs.readFile("/proc/meminfo") || "");
   return m ? Math.round(parseInt(m[1], 10) / 1048576) : 0;
 })();
+
+const cpu = (function () {
+  const text = Rocket.fs.readFile("/proc/cpuinfo") || "";
+  const name = /^model name\s*:\s*(.+)$/m.exec(text);
+  const threads = (text.match(/^processor\s*:/gm) || []).length;
+  // Physical cores: distinct (socket, core) pairs. Not every architecture lists them.
+  const seen = {};
+  let cores = 0;
+  text.split("\n\n").forEach(function (block) {
+    const pid = /^physical id\s*:\s*(\d+)/m.exec(block), cid = /^core id\s*:\s*(\d+)/m.exec(block);
+    if (!pid || !cid) return;
+    const key = pid[1] + ":" + cid[1];
+    if (!seen[key]) { seen[key] = true; cores++; }
+  });
+  return {
+    name: name ? name[1].replace(/\((R|TM)\)/g, "").replace(/\s+CPU\b/, "").replace(/\s+@.*$/, "").replace(/\s+/g, " ").trim() : "",
+    cores: cores || threads || 1,
+    threads: threads || 1,
+  };
+})();
+
+// Graphics adapters, from the kernel's device list and the PCI id database
+const gpus = (function () {
+  const VENDORS = { "8086": "Intel", "1002": "AMD", "10de": "NVIDIA", "1af4": "Virtual", "1234": "Virtual", "15ad": "Virtual", "106b": "Apple" };
+  const ids = Rocket.fs.readFile("/usr/share/hwdata/pci.ids") || "";
+  const out = [], seen = {};
+  Rocket.fs.listDir("/sys/class/drm").forEach(function (entry) {
+    if (!/^card\d+$/.test(entry)) return;
+    const uevent = Rocket.fs.readFile("/sys/class/drm/" + entry + "/device/uevent") || "";
+    const id = /^PCI_ID=([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})/m.exec(uevent);
+    const driver = /^DRIVER=(.+)$/m.exec(uevent);
+    if (!id || seen[id[0]]) return;
+    seen[id[0]] = true;
+    const vendor = id[1].toLowerCase(), device = id[2].toLowerCase();
+    let model = "";
+    // pci.ids: a vendor line "8086  Intel Corporation", then its devices indented by one tab
+    const at = ids.indexOf("\n" + vendor + "  ");
+    if (at >= 0) {
+      const next = ids.slice(at + 1).search(/\n[0-9a-f]{4}  /);
+      const section = next >= 0 ? ids.slice(at, at + 1 + next) : ids.slice(at);
+      const hit = new RegExp("\\n\\t" + device + "  (.+)").exec(section);
+      if (hit) model = hit[1];
+    }
+    // "TigerLake-LP GT2 [Iris Xe Graphics]" reads better as "Iris Xe Graphics"
+    const bracket = /\[([^\]]+)\]\s*$/.exec(model);
+    const vname = VENDORS[vendor] || "";
+    let label = bracket ? bracket[1] : model;
+    if (vname === "Virtual") label = "Virtual display (no GPU)";
+    else if (vname && label.indexOf(vname) < 0) label = (vname + " " + label).trim();
+    out.push({ label: label || "Graphics adapter", virtual: vname === "Virtual", driver: driver ? driver[1] : "" });
+  });
+  return out;
+})();
+
+// ----- how fast would each model be here -----
+// The model runs on the CPU. Speed falls roughly in proportion to the model's
+// size, so one real measurement on this machine predicts the others. Until a
+// model has been run, a cautious guess from the number of cores stands in.
+
+const BENCH_PATH = HOME + "/.config/rocket/benchmark.json";
+const bench = observable((function () {
+  try { return JSON.parse(Rocket.fs.readFile(BENCH_PATH) || "null"); } catch (e) { return null; }
+})());   // { file, sizeGB, tps }
+
+function tokensPerSecond(m) {
+  const b = bench.value;
+  if (b && b.tps > 0 && b.sizeGB > 0) return { tps: b.tps * b.sizeGB / m.sizeGB, measured: b.file === m.file, fromMeasure: true };
+  // Unmeasured: a laptop-class core does about 8 tokens/s per GB of model, and
+  // memory speed stops more than 8 cores from helping much
+  return { tps: 8 * Math.min(cpu.cores, 8) / m.sizeGB, measured: false, fromMeasure: false };
+}
+
+function paceWord(tps) {
+  return tps >= 15 ? "fast" : tps >= 6 ? "comfortable" : tps >= 2.5 ? "slow" : "very slow";
+}
+
+function fits(m) { return !ramGB || m.minRamGB <= ramGB; }
+
+// Time one short reply from the running model and remember the result
+let measuring = false;
+function measure() {
+  const file = currentFile();
+  const m = catalog.filter(function (c) { return c.file === file; })[0];
+  if (!m || measuring || (bench.value && bench.value.file === file)) return;
+  measuring = true;
+  LLM.health().then(function (state) {
+    if (state !== "ready") { measuring = false; setTimeout(measure, 3000); return; }
+    const body = JSON.stringify({ messages: [{ role: "user", content: "Write three sentences about the sea." }], max_tokens: 80 });
+    run(LLM.curl(["-m", "120", "-H", "Content-Type: application/json", "--data-binary", "@-", "http://llm/v1/chat/completions"]), { stdin: body }).then(function (r) {
+      measuring = false;
+      let tps = 0;
+      try { tps = JSON.parse(r.out).timings.predicted_per_second; } catch (e) {}
+      if (!(tps > 0)) return;
+      const result = { file: file, sizeGB: m.sizeGB, tps: Math.round(tps * 10) / 10 };
+      Rocket.fs.mkdir(HOME + "/.config/rocket");
+      Rocket.fs.writeFile(BENCH_PATH, JSON.stringify(result));
+      bench.value = result;
+    });
+  });
+}
 
 const online = observable("checking");   // checking | yes | no
 const wifi = observable(null);           // null = not looked yet; [] = no Wi-Fi networks or no Wi-Fi device
@@ -29,9 +131,10 @@ const job = observable(null);            // { id, stage, percent } while downloa
 const failure = observable("");
 const refresh = observable(0);           // bumped when files on disk changed
 
+// The largest model that fits in memory and would still answer at a comfortable pace
 function suggested() {
   let best = catalog.length ? catalog[0].id : "";
-  catalog.forEach(function (m) { if (ramGB && m.minRamGB <= ramGB && m.sizeGB <= 8) best = m.id; });
+  catalog.forEach(function (m) { if (fits(m) && tokensPerSecond(m).tps >= 6) best = m.id; });
   return best;
 }
 
@@ -41,6 +144,7 @@ function currentFile() { return current.value; }
 function readCurrent() {
   run(["readlink", MODELS_DIR + "/current.gguf"]).then(function (r) {
     current.value = r.code === 0 ? r.out.trim() : "";
+    if (current.value) measure();
   });
 }
 readCurrent();
@@ -141,7 +245,11 @@ function removeModel(id) {
 // ----- UI -----
 
 function modelRow(m) {
-  const tooBig = ramGB > 0 && m.minRamGB > ramGB;
+  const tooBig = !fits(m);
+  const est = tokensPerSecond(m);
+  const rate = est.tps >= 10 ? Math.round(est.tps) : Math.round(est.tps * 10) / 10;
+  const speed = est.measured ? "Measured " + rate + " tokens/s on this computer"
+    : (est.fromMeasure ? "About " : "Roughly ") + rate + " tokens/s here, " + paceWord(est.tps);
   const selected = picked.value === m.id;
   const have = downloaded(m), active = inUse(m);
   const state = active ? "In use" : have ? "Downloaded" : m.sizeGB + " GB download";
@@ -158,6 +266,7 @@ function modelRow(m) {
         ], { spacing: 8 }),
         new Text(m.note + (tooBig ? ". Needs about " + m.minRamGB + " GB of memory; this machine has " + ramGB + "." : ""),
           { style: "caption", color: tooBig ? Theme.warn : Theme.secondary, wrap: true }),
+        tooBig ? null : new Text(speed, { style: "caption", color: est.tps >= 6 ? Theme.good : est.tps >= 2.5 ? Theme.warn : Theme.bad }),
       ], { spacing: 2 }).flex(),
       new Text(state, { size: TypeScale.footnote, color: active ? Theme.good : Theme.secondary }),
     ], { spacing: 12, align: "center" }),
@@ -216,6 +325,31 @@ function offlinePanel() {
   return new VStack(rows, { spacing: 8, align: "stretch" });
 }
 
+function specLine(label, value) {
+  return new HStack([
+    new Text(label, { size: TypeScale.footnote, color: Theme.secondary }).frame(76),
+    new Text(value, { size: TypeScale.footnote, color: Theme.text, truncate: true }).flex(),
+  ], { spacing: 8, align: "top" });
+}
+
+function computerCard() {
+  const real = gpus.filter(function (g) { return !g.virtual; });
+  const graphics = real.length ? real.map(function (g) { return g.label; }).join(", ") : gpus.length ? gpus[0].label : "None found";
+  const b = bench.value;
+  return new Box(
+    new VStack([
+      new Text("This computer", { style: "caption", color: Theme.secondary }),
+      specLine("Processor", (cpu.name || "CPU") + "  (" + cpu.cores + (cpu.cores === 1 ? " core" : " cores") + (cpu.threads > cpu.cores ? ", " + cpu.threads + " threads" : "") + ")"),
+      specLine("Memory", ramGB ? ramGB + " GB" : "Unknown"),
+      specLine("Graphics", graphics),
+      new Text(b
+        ? "Speeds below are worked out from a test of the installed model on this computer. The model runs on the processor; graphics hardware is not used yet."
+        : "Speeds below are rough guesses from the processor until a model has been run here. The model runs on the processor; graphics hardware is not used yet.",
+        { style: "caption", color: Theme.dim, wrap: true }),
+    ], { spacing: 4, align: "stretch" }),
+    { padding: [10, 12], radius: Theme.radius, background: Theme.surface, border: Theme.border, stretch: true });
+}
+
 function buildUI() {
   refresh.value;   // rebuild when files changed
   const first = !currentFile();
@@ -242,7 +376,7 @@ function buildUI() {
 
   const body = online.value === "no" && !j
     ? [offlinePanel(), new Divider()]
-    : [];
+    : [computerCard()];
 
   return new VStack(header.concat(body, [
     new ScrollView(catalog.map(modelRow), { spacing: 6, padding: [0, 10, 0, 0], stateId: "models" }),
@@ -252,4 +386,4 @@ function buildUI() {
   ]), { padding: 20, spacing: 12, align: "stretch" });
 }
 
-new UIApp(buildUI, { window: { title: "Models", appId: "rocket.welcome", width: 640, height: 640 } });
+new UIApp(buildUI, { window: { title: "Models", appId: "rocket.welcome", width: 660, height: 720 } });

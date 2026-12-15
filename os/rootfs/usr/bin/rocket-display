@@ -1,0 +1,64 @@
+#!/bin/bash
+# Display scale for ModelRocket: draw everything larger on high-density screens.
+#
+#   rocket-display show         each display, its density and its scale
+#   rocket-display apply        set every display to its saved scale, or else the automatic one
+#   rocket-display scale N      use scale N (1, 1.5, 2 ...) on every display, and remember it
+#   rocket-display auto         forget the saved scale and go back to automatic
+#
+# Automatic: from the panel's size in pixels and millimetres. About 190 dots
+# per inch and up gets 2x (a 13" 2256x1504 laptop panel), 140 and up gets
+# 1.5x, anything else 1x. A display that does not report its physical size
+# (a VM, some projectors) stays at 1x. Runs at login from the labwc autostart.
+set -euo pipefail
+
+SAVED="${XDG_CONFIG_HOME:-$HOME/.config}/rocket/display-scale"
+
+outputs() { wlr-randr --json; }
+
+# name, pixel width, physical width in mm, current scale; one enabled display per line
+list() {
+  outputs | jq -r '.[] | select(.enabled) |
+    [ .name,
+      ((.modes[] | select(.current) | .width) // 0),
+      (.physical_size.width // 0),
+      (.scale // 1) ] | @tsv'
+}
+
+auto_scale() {   # pixels, millimetres -> scale
+  awk -v px="$1" -v mm="$2" 'BEGIN {
+    if (px <= 0 || mm <= 0) { print 1; exit }
+    dpi = px / (mm / 25.4)
+    print (dpi >= 190 ? 2 : dpi >= 140 ? 1.5 : 1)
+  }'
+}
+
+case "${1:-}" in
+  show)
+    list | while IFS=$'\t' read -r name px mm scale; do
+      dpi="$(awk -v px="$px" -v mm="$mm" 'BEGIN { if (mm > 0) printf "%d dpi", px / (mm / 25.4); else printf "density unknown" }')"
+      echo "$name  ${px}px wide, $dpi, scale $scale (automatic would be $(auto_scale "$px" "$mm"))"
+    done
+    [ -f "$SAVED" ] && echo "saved scale: $(cat "$SAVED")" || echo "saved scale: none (automatic)"
+    ;;
+  apply)
+    saved=""
+    [ -f "$SAVED" ] && saved="$(cat "$SAVED")"
+    list | while IFS=$'\t' read -r name px mm scale; do
+      want="${saved:-$(auto_scale "$px" "$mm")}"
+      wlr-randr --output "$name" --scale "$want"
+    done
+    ;;
+  scale)
+    n="${2:?usage: rocket-display scale N}"
+    awk -v n="$n" 'BEGIN { exit !(n >= 0.5 && n <= 4) }' || { echo "rocket-display: scale must be between 0.5 and 4" >&2; exit 2; }
+    mkdir -p "$(dirname "$SAVED")"
+    echo "$n" > "$SAVED"
+    "$0" apply
+    ;;
+  auto)
+    rm -f "$SAVED"
+    "$0" apply
+    ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

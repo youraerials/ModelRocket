@@ -5,7 +5,7 @@
 #
 # Run as root on Rocky Linux 10 of the architecture you are building for
 # (the Makefile's "make iso" does this inside the dev VM). Steps:
-#   1. build RPMs for labwc and modelrocket from this tree
+#   1. build RPMs for labwc, wlr-randr, foot and modelrocket from this tree
 #   2. resolve the complete install (packaging/installer-packages.txt) and
 #      download every package in it into a repository
 #   3. put the kickstart on the Rocky minimal ISO and replace its package
@@ -61,6 +61,20 @@ labwc_version="$(awk '/^Version:/ { print $2 }' "$SRC/packaging/labwc.spec")"
 labwc_tar="$WORK/cache/labwc-$labwc_version.tar.gz"
 [ -s "$labwc_tar" ] || curl -sSL --fail -o "$labwc_tar" "https://github.com/labwc/labwc/archive/refs/tags/$labwc_version.tar.gz"
 cp "$labwc_tar" "$TOP/SOURCES/"
+randr_version="$(awk '/^Version:/ { print $2 }' "$SRC/packaging/wlr-randr.spec")"
+randr_tar="$WORK/cache/wlr-randr-v$randr_version.tar.gz"
+[ -s "$randr_tar" ] || curl -sSL --fail -o "$randr_tar" "https://gitlab.freedesktop.org/emersion/wlr-randr/-/archive/v$randr_version/wlr-randr-v$randr_version.tar.gz"
+cp "$randr_tar" "$TOP/SOURCES/"
+# foot and the two libraries built into it; file names and versions as in its spec
+foot_version="$(awk '/^Version:/ { print $2 }' "$SRC/packaging/foot.spec")"
+fcft_version="$(awk '/^%global fcft_version/ { print $3 }' "$SRC/packaging/foot.spec")"
+tllist_version="$(awk '/^%global tllist_version/ { print $3 }' "$SRC/packaging/foot.spec")"
+for item in "foot $foot_version" "fcft $fcft_version" "tllist $tllist_version"; do
+  set -- $item
+  tarball="$WORK/cache/$1-$2.tar.gz"
+  [ -s "$tarball" ] || curl -sSL --fail -o "$tarball" "https://codeberg.org/dnkl/$1/archive/$2.tar.gz"
+  cp "$tarball" "$TOP/SOURCES/"
+done
 # The tarball is this tree, without build output and without the VM's files
 tar -C "$SRC" --transform "s,^\.,modelrocket-$VERSION," \
   --exclude=./.git --exclude=./vm --exclude=./dist --exclude=./runtime/build \
@@ -68,10 +82,16 @@ tar -C "$SRC" --transform "s,^\.,modelrocket-$VERSION," \
 
 log "build dependencies"
 dnf -y -q builddep "$SRC/packaging/labwc.spec" --define "mr_version $VERSION"
+dnf -y -q builddep "$SRC/packaging/wlr-randr.spec" --define "mr_version $VERSION"
+dnf -y -q builddep "$SRC/packaging/foot.spec" --define "mr_version $VERSION"
 dnf -y -q builddep "$SRC/packaging/modelrocket.spec" --define "mr_version $VERSION"
 
 log "rpm: labwc $labwc_version"
 rpmbuild -bb --quiet --define "_topdir $TOP" "$SRC/packaging/labwc.spec"
+log "rpm: wlr-randr $randr_version"
+rpmbuild -bb --quiet --define "_topdir $TOP" "$SRC/packaging/wlr-randr.spec"
+log "rpm: foot $foot_version"
+rpmbuild -bb --quiet --define "_topdir $TOP" "$SRC/packaging/foot.spec"
 log "rpm: modelrocket $VERSION"
 rpmbuild -bb --quiet --define "_topdir $TOP" --define "mr_version $VERSION" "$SRC/packaging/modelrocket.spec"
 cp "$TOP"/RPMS/*/*.rpm "$LOCAL/"
@@ -138,6 +158,9 @@ awk -v storage="$STORAGE" -v sshkey="$SSHKEY" '
   /^@STORAGE@$/ { gsub(/\\n/, "\n", storage); print storage; next }
   /^@SSHKEY@$/ { print sshkey; next }
   { print }' "$SRC/os/kickstart/rocket-iso.ks.in" > "$WORK/ks.cfg"
+# The kickstart corrects a clock that is behind this moment (see its %pre)
+sed -i "s/@BUILD_EPOCH@/$(date +%s)/" "$WORK/ks.cfg"
+if grep -q '@BUILD_EPOCH@' "$WORK/ks.cfg"; then echo "the build time was not filled into the kickstart" >&2; exit 1; fi
 # Two passes. mkksiso embeds the kickstart and updates the boot loaders.
 # Then the media's own package repository is swapped for ours: ours is the
 # complete, current set, so keeping both would only make the ISO larger

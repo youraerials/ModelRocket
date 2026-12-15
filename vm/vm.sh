@@ -80,6 +80,9 @@ qemu_base() {
     -qmp "unix:$QMP,server,nowait"
     -serial "file:$SERIAL"
     -pidfile "$PID")
+  # RTC=2020-01-01 starts the machine with its clock set to that date (a
+  # laptop with a dead clock battery), instead of the host's time
+  if [ -n "${RTC:-}" ]; then QEMU+=(-rtc "base=$RTC"); fi
 }
 
 wait_ssh() {

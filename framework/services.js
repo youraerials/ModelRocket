@@ -50,15 +50,17 @@ var RUNTIME_DIR = Rocket.system.env("XDG_RUNTIME_DIR") || "/tmp";
 var RocketApps = {
   dir: Rocket.system.env("ROCKET_APPS") || "/usr/share/rocket/apps",
 
-  // [{ id, name, description, file, color }]
+  // [{ id, name, description, color, file | command }]
   list: function () {
     var text = Rocket.fs.readFile(this.dir + "/apps.json");
     if (!text) return [];
     try { return JSON.parse(text); } catch (e) { return []; }
   },
 
+  // An entry is a Rocket app ("file") or any other program ("command": [argv])
   launch: function (app) {
-    launch(["rocketjs", this.dir + "/" + app.file]);
+    if (app.command) launch(app.command);
+    else launch(["rocketjs", this.dir + "/" + app.file]);
   },
 };
 

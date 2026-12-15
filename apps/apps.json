@@ -3,5 +3,6 @@
   {"id": "pods", "name": "Pods", "description": "Give Gemma a task in an isolated container", "file": "pods.js", "color": "#3FB950"},
   {"id": "welcome", "name": "Models", "description": "Choose and download the Gemma model", "file": "welcome.js", "color": "#F778BA"},
   {"id": "software", "name": "Software", "description": "Find and install Linux apps from Flathub", "file": "software.js", "color": "#D29922"},
-  {"id": "demo", "name": "UI Demo", "description": "The Rocket UI framework's components", "file": "demo.js", "color": "#BC8CFF"}
+  {"id": "demo", "name": "UI Demo", "description": "The Rocket UI framework's components", "file": "demo.js", "color": "#BC8CFF"},
+  {"id": "terminal", "name": "Terminal", "description": "A command line on this computer", "command": ["foot"], "color": "#8B949E"}
 ]
