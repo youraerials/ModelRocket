@@ -45,11 +45,11 @@ jobs:
       - name: Tools for checkout
         run: dnf -y -q install git tar gzip curl
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache the Rocky minimal ISO
         id: base
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: base/base.iso
           key: rocky-${{ env.ROCKY_VERSION }}-${{ matrix.arch }}-minimal
@@ -80,7 +80,7 @@ jobs:
           ls -lh dist
           cat dist/*.sha256
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ModelRocket-${{ matrix.arch }}-iso
           path: |
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
