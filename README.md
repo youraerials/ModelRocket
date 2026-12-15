@@ -104,6 +104,46 @@ In the Pods app the model does not execute anything itself. It asks for a tool
 task was started with it allowed, and can see only its own workspace under
 `~/Rocket/tasks/`.
 
+## Building the installer ISO
+
+```
+make iso                 # dist/ModelRocket-<version>-<arch>.iso, with its .sha256
+make iso-test            # builds an unattended test ISO, installs it in a throwaway VM
+                         # with no network card, and screenshots what boots
+make builder ARCH=x86_64 # once: an emulated x86_64 builder VM (slow), then
+make iso ARCH=x86_64
+```
+
+The ISO installs with no network: it carries the Rocky base, `labwc`,
+`modelrocket` and every dependency. The installer asks only which disk to
+use. Write it to a USB stick the same way as a Rocky ISO.
+
+On GitHub, publishing a release builds both architectures and attaches the
+ISOs to it (`.github/workflows/iso.yml`); nothing is built on pushes or pull
+requests. To cut a release, set `VERSION`, commit, and publish a release
+tagged `v<VERSION>`.
+
+## Models
+
+Gemma is not on the ISO. At first login the Welcome app offers the models in
+`/usr/share/rocket/models.json`, suggests one that fits the machine's memory,
+downloads it and starts it; it is in the launcher afterwards as "Models".
+The same from a terminal: `rocket-llm list`, `rocket-llm pull e4b`,
+`rocket-llm use e2b`.
+
+## Theme
+
+One file sets the look of everything: `/etc/rocket/theme.json`, or a user's
+`~/.config/rocket/theme.json`. Rocket apps read it and redraw when it changes;
+`rocket-theme apply` regenerates the window decorations and the dark/light
+hint for flatpak apps from it.
+
+```
+rocket-theme list
+rocket-theme use light       # or a path to your own theme file
+rocket-theme reset
+```
+
 ## Licence
 
 MIT; see `LICENSE`. The bundled QuickJS-ng in `runtime/vendor/quickjs` is also

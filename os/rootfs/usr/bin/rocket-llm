@@ -1,39 +1,78 @@
 #!/bin/bash
 # Manage the local Gemma model server.
 #
-#   rocket-llm pull [e2b|e4b]   download the container image and a model (default e2b, 2.8 GB; e4b is 4.6 GB)
-#   rocket-llm use FILE.gguf    switch to a model already in the models directory
+#   rocket-llm list             the models that can be installed, and which is in use
+#   rocket-llm pull [ID]        download the container image and a model (default e2b), and switch to it
+#   rocket-llm use ID|FILE      switch to a model that is already downloaded
+#   rocket-llm remove ID|FILE   delete a downloaded model
 #   rocket-llm start | stop | restart | status | logs
 #   rocket-llm ask "question"   one-shot question, to check it works
+#
+# The models come from the catalogue in /usr/share/rocket/models.json. The
+# Welcome app drives this same command, reading the download percentage that
+# curl prints on stderr.
 set -euo pipefail
 
 MODELS="$HOME/.local/share/rocket/models"
+CATALOG="${ROCKET_MODELS:-/usr/share/rocket/models.json}"
 IMAGE=ghcr.io/ggml-org/llama.cpp:server
 SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/rocket-llm/llama.sock"
 UNIT=rocket-llm.service
 
+# Catalogue field for a model id; empty when the id is unknown
+field() { jq -r --arg id "$1" --arg f "$2" '.[] | select(.id == $id) | .[$f] // empty' "$CATALOG"; }
+# A model named by id or by file name -> its file name
+file_of() { local f; f="$(field "$1" file)"; echo "${f:-$1}"; }
+
 case "${1:-}" in
+  list)
+    current="$(readlink "$MODELS/current.gguf" 2>/dev/null || true)"
+    jq -r '.[] | [.id, .name, (.sizeGB | tostring) + " GB", .file] | @tsv' "$CATALOG" | while IFS=$'\t' read -r id name size file; do
+      state="-"
+      [ -f "$MODELS/$file" ] && state="downloaded"
+      [ "$file" = "$current" ] && state="in use"
+      printf '%-5s %-18s %-9s %s\n' "$id" "$name" "$size" "$state"
+    done
+    ;;
   pull)
-    size="${2:-e2b}"
-    case "$size" in
-      e2b) repo=gemma-4-E2B-it-GGUF; file=gemma-4-E2B-it-Q4_0.gguf ;;
-      e4b) repo=gemma-4-E4B-it-GGUF; file=gemma-4-E4B-it-Q4_0.gguf ;;
-      *) echo "unknown model size: $size (e2b or e4b)" >&2; exit 2 ;;
-    esac
+    id="${2:-e2b}"
+    file="$(field "$id" file)"; url="$(field "$id" url)"
+    [ -n "$file" ] && [ -n "$url" ] || { echo "rocket-llm: no model called $id (see: rocket-llm list)" >&2; exit 2; }
     mkdir -p "$MODELS"
-    echo "image: $IMAGE"
-    podman pull -q "$IMAGE"
-    echo "model: $file"
-    curl -L --fail --retry 5 -C - -o "$MODELS/$file.part" "https://huggingface.co/ggml-org/$repo/resolve/main/$file"
-    mv "$MODELS/$file.part" "$MODELS/$file"
+    if podman image exists "$IMAGE"; then
+      echo "stage image present"
+    else
+      echo "stage image"
+      podman pull -q "$IMAGE" >/dev/null
+    fi
+    if [ -f "$MODELS/$file" ]; then
+      echo "stage model present"
+    else
+      echo "stage model"
+      # --progress-bar writes "###  12.3%" to stderr as it goes; -C - resumes a partial download
+      curl -L --fail --retry 5 -C - --progress-bar -o "$MODELS/$file.part" "$url"
+      mv "$MODELS/$file.part" "$MODELS/$file"
+    fi
     ln -sfn "$file" "$MODELS/current.gguf"
     systemctl --user daemon-reload
-    echo "ready: rocket-llm start"
+    echo "stage start"
+    systemctl --user restart "$UNIT"
+    echo "stage done"
     ;;
   use)
-    [ -f "$MODELS/${2:?usage: rocket-llm use FILE.gguf}" ] || { echo "no such model in $MODELS" >&2; exit 1; }
-    ln -sfn "$2" "$MODELS/current.gguf"
-    systemctl --user try-restart "$UNIT"
+    file="$(file_of "${2:?usage: rocket-llm use ID|FILE}")"
+    [ -f "$MODELS/$file" ] || { echo "rocket-llm: $file is not downloaded (rocket-llm pull)" >&2; exit 1; }
+    ln -sfn "$file" "$MODELS/current.gguf"
+    systemctl --user daemon-reload
+    systemctl --user restart "$UNIT"
+    ;;
+  remove)
+    file="$(file_of "${2:?usage: rocket-llm remove ID|FILE}")"
+    if [ "$(readlink "$MODELS/current.gguf" 2>/dev/null || true)" = "$file" ]; then
+      systemctl --user stop "$UNIT" 2>/dev/null || true
+      rm -f "$MODELS/current.gguf"
+    fi
+    rm -f "$MODELS/$file" "$MODELS/$file.part"
     ;;
   start|stop|restart)
     systemctl --user daemon-reload
@@ -57,5 +96,5 @@ case "${1:-}" in
       jq -r '.choices[0].message.content // .'
     ;;
   *)
-    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

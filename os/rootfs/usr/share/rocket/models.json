@@ -1,0 +1,17 @@
+[
+  { "id": "e2b", "name": "Gemma 4 E2B", "note": "Fast, for any machine", "sizeGB": 2.8, "minRamGB": 6,
+    "file": "gemma-4-E2B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf" },
+  { "id": "e4b", "name": "Gemma 4 E4B", "note": "Better answers, still light", "sizeGB": 4.6, "minRamGB": 8,
+    "file": "gemma-4-E4B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_0.gguf" },
+  { "id": "12b", "name": "Gemma 4 12B", "note": "Stronger at writing software", "sizeGB": 7.2, "minRamGB": 12,
+    "file": "gemma-4-12B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF/resolve/main/gemma-4-12B-it-Q4_0.gguf" },
+  { "id": "26b", "name": "Gemma 4 26B A4B", "note": "Large; wants a fast machine", "sizeGB": 14.6, "minRamGB": 20,
+    "file": "gemma-4-26B-A4B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-Q4_0.gguf" },
+  { "id": "31b", "name": "Gemma 4 31B", "note": "The largest; slow without a GPU", "sizeGB": 18.0, "minRamGB": 24,
+    "file": "gemma-4-31B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/resolve/main/gemma-4-31B-it-Q4_0.gguf" }
+]

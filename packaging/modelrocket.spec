@@ -22,6 +22,8 @@ Requires:       labwc wlroots mesa-dri-drivers adwaita-cursor-theme xkeyboard-co
 Requires:       google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts default-fonts-core-sans default-fonts-core-mono
 # Containers, apps, and the tools the scripts and services.js call
 Requires:       podman flatpak curl jq util-linux procps-ng polkit dbus-daemon
+# Wi-Fi setup in the Welcome app
+Requires:       NetworkManager NetworkManager-wifi
 
 %description
 rocketjs runs JavaScript apps written with the Rocket UI framework (a port of

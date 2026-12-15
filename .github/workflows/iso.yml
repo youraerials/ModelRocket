@@ -6,8 +6,8 @@
 # Each architecture builds on a native runner inside a Rocky Linux container,
 # using the same os/build-iso.sh that "make iso" runs locally. On a release
 # the ISOs and their SHA256 files are attached to it. GitHub limits a release
-# file to 2 GiB; an ISO over that stays available as a workflow artifact and
-# the run says so.
+# file to 2 GiB and the ISO is close to that; one that goes over is attached
+# in parts, with a note on how to join them.
 #
 # To cut a release: set VERSION, commit, then publish a release tagged v<VERSION>.
 name: Installer ISO
@@ -118,7 +118,17 @@ jobs:
               gh release upload "$TAG" "$iso" "$iso.sha256" --clobber --repo "$GITHUB_REPOSITORY"
               echo "Attached $iso to $TAG" >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "::warning::$iso is $size bytes, over GitHub's 2 GiB limit for release files. It was not attached; download it from this run's artifacts."
-              echo "$iso is too large for a release file; it is in this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
+              # Over the limit: attach it in pieces, with the command that joins them
+              split -b 1900M -d -a 1 "$iso" "$iso.part"
+              {
+                echo "$iso is larger than GitHub allows for one release file, so it is attached in parts."
+                echo "Download every $iso.partN file, then join and check them:"
+                echo
+                echo "  cat $iso.part* > $iso"
+                echo "  sha256sum -c $iso.sha256"
+              } > "$iso.README.txt"
+              gh release upload "$TAG" "$iso".part* "$iso.sha256" "$iso.README.txt" --clobber --repo "$GITHUB_REPOSITORY"
+              echo "::warning::$iso is $size bytes, over the 2 GiB limit for a release file; attached in parts (see $iso.README.txt)."
+              echo "Attached $iso to $TAG in parts" >> "$GITHUB_STEP_SUMMARY"
             fi
           done

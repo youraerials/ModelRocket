@@ -94,9 +94,26 @@ dnf -y -q install --downloadonly --destdir "$REPO/Packages" \
   --setopt=reposdir=/etc/yum.repos.d --setopt=varsdir=/etc/dnf/vars --setopt=cachedir="$WORK/cache/dnf" \
   --repofrompath "mrlocal,file://$LOCAL" --setopt=mrlocal.gpgcheck=0 --setopt=mrlocal.metadata_expire=0 \
   "${WANT[@]}"
-rm -rf "$WORK/emptyroot"
 # Packages from a local repository are used in place rather than downloaded
 cp -n "$LOCAL"/*.rpm "$REPO/Packages/"
+
+# The installer also asks for packages nobody lists, depending on the machine
+# (boot loader pieces for the firmware, drivers, firmware files). Whatever the
+# Rocky media carried, this repository carries too, at the current version.
+xorriso -indev "$IN" -find "/$VARIANT" -name '*.rpm' -exec lsdl -- 2>/dev/null \
+  | sed -n "s|.*/\\([^/]*\\)\\.rpm'*\$|\\1|p" \
+  | sed -E 's/-[^-]+-[^-]+\.[^.]+$//' | sort -u > "$WORK/media-names.txt"
+[ "$(wc -l < "$WORK/media-names.txt")" -gt 100 ] || { echo "could not list the packages on $IN" >&2; exit 1; }
+have="$(ls "$REPO/Packages" | sed -E 's/-[^-]+-[^-]+\.[^.]+\.rpm$//' | sort -u)"
+mapfile -t EXTRA < <(comm -23 "$WORK/media-names.txt" <(echo "$have"))
+if [ "${#EXTRA[@]}" -gt 0 ]; then
+  # A name that has since left the repositories is reported and skipped
+  dnf -y -q download --resolve --destdir "$REPO/Packages" \
+    --installroot "$WORK/emptyroot" --releasever "$(rpm -E %rhel)" \
+    --setopt=reposdir=/etc/yum.repos.d --setopt=varsdir=/etc/dnf/vars --setopt=cachedir="$WORK/cache/dnf" \
+    --arch "$ARCH" --arch noarch "${EXTRA[@]}" || true
+fi
+rm -rf "$WORK/emptyroot"
 
 # This repository takes the place of the one on the Rocky media (see below),
 # so it needs that one's group definitions: the kickstart installs @core.

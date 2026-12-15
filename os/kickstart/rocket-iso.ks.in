@@ -33,7 +33,6 @@ modelrocket
 openssh-server
 sudo
 -plymouth
--iwl*-firmware
 %end
 
 %post --log=/root/ks-post.log

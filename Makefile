@@ -49,7 +49,7 @@ runtime:
 
 # Each app must load and draw without a JavaScript error
 check: runtime
-	@fail=0; for app in apps/demo.js apps/assistant.js apps/pods.js apps/software.js apps/shell/panel.js apps/shell/launcher.js apps/shell/wallpaper.js; do \
+	@fail=0; for app in apps/demo.js apps/assistant.js apps/pods.js apps/software.js apps/welcome.js apps/shell/panel.js apps/shell/launcher.js apps/shell/wallpaper.js; do \
 	  out=$$(ROCKET_APPS=$(CURDIR)/apps runtime/build/rocketjs --lib framework --headless 800x600 --duration 300 $$app 2>&1); \
 	  if echo "$$out" | grep -q '^\[error\]'; then echo "FAIL $$app"; echo "$$out" | grep -A3 '^\[error\]'; fail=1; else echo "ok   $$app"; fi; \
 	done; exit $$fail
