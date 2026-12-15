@@ -1,0 +1,61 @@
+#!/bin/bash
+# Manage the local Gemma model server.
+#
+#   rocket-llm pull [e2b|e4b]   download the container image and a model (default e2b, 2.8 GB; e4b is 4.6 GB)
+#   rocket-llm use FILE.gguf    switch to a model already in the models directory
+#   rocket-llm start | stop | restart | status | logs
+#   rocket-llm ask "question"   one-shot question, to check it works
+set -euo pipefail
+
+MODELS="$HOME/.local/share/rocket/models"
+IMAGE=ghcr.io/ggml-org/llama.cpp:server
+SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/rocket-llm/llama.sock"
+UNIT=rocket-llm.service
+
+case "${1:-}" in
+  pull)
+    size="${2:-e2b}"
+    case "$size" in
+      e2b) repo=gemma-4-E2B-it-GGUF; file=gemma-4-E2B-it-Q4_0.gguf ;;
+      e4b) repo=gemma-4-E4B-it-GGUF; file=gemma-4-E4B-it-Q4_0.gguf ;;
+      *) echo "unknown model size: $size (e2b or e4b)" >&2; exit 2 ;;
+    esac
+    mkdir -p "$MODELS"
+    echo "image: $IMAGE"
+    podman pull -q "$IMAGE"
+    echo "model: $file"
+    curl -L --fail --retry 5 -C - -o "$MODELS/$file.part" "https://huggingface.co/ggml-org/$repo/resolve/main/$file"
+    mv "$MODELS/$file.part" "$MODELS/$file"
+    ln -sfn "$file" "$MODELS/current.gguf"
+    systemctl --user daemon-reload
+    echo "ready: rocket-llm start"
+    ;;
+  use)
+    [ -f "$MODELS/${2:?usage: rocket-llm use FILE.gguf}" ] || { echo "no such model in $MODELS" >&2; exit 1; }
+    ln -sfn "$2" "$MODELS/current.gguf"
+    systemctl --user try-restart "$UNIT"
+    ;;
+  start|stop|restart)
+    systemctl --user daemon-reload
+    systemctl --user "$1" "$UNIT"
+    ;;
+  status)
+    systemctl --user --no-pager status "$UNIT" | head -5 || true
+    if [ -S "$SOCK" ]; then
+      echo "health: $(curl -s -m 3 --unix-socket "$SOCK" http://llm/health || echo unreachable)"
+    else
+      echo "health: no socket at $SOCK"
+    fi
+    echo "model: $(readlink "$MODELS/current.gguf" 2>/dev/null || echo none)"
+    ;;
+  logs)
+    journalctl --user -u "$UNIT" --no-pager -n "${2:-40}"
+    ;;
+  ask)
+    jq -n --arg q "${2:?usage: rocket-llm ask \"question\"}" '{messages:[{role:"user",content:$q}]}' |
+      curl -sS --unix-socket "$SOCK" -H 'Content-Type: application/json' --data-binary @- http://llm/v1/chat/completions |
+      jq -r '.choices[0].message.content // .'
+    ;;
+  *)
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

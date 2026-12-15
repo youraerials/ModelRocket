@@ -1,0 +1,14 @@
+# Started by labwc once the compositor is up. The shell is three rocketjs
+# apps: a wallpaper, the panel, and (on demand) the launcher.
+shell=/usr/share/rocket/apps/shell
+
+# Make the Wayland display known to the user's systemd instance, so units
+# started there (and anything they launch) can open windows
+systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null &
+
+rocketjs $shell/wallpaper.js &
+
+# The panel is restarted if it ever exits, for as long as this compositor
+# lives. (Session processes are not in the service's cgroup, so without the
+# check this loop would outlive a compositor restart and start a second panel.)
+( while kill -0 "$LABWC_PID" 2>/dev/null; do rocketjs $shell/panel.js; sleep 1; done ) &

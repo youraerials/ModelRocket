@@ -1,0 +1,33 @@
+#!/bin/bash
+# Start the compositor for the ModelRocket session.
+export XDG_CURRENT_DESKTOP=labwc:wlroots
+export XDG_SESSION_DESKTOP=rocket
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export XCURSOR_THEME=Adwaita
+export XCURSOR_SIZE=24
+export ROCKET_LIB=/usr/share/rocket/lib
+
+# In a virtual machine there is usually no usable GPU: wlroots would fall back
+# to software GL, which draws corrupted regions on QEMU's virtio-gpu. Its
+# pixman renderer is correct there and fast enough. On real hardware the
+# default (GLES) is used; WLR_RENDERER in the environment overrides either.
+if systemd-detect-virt -q; then
+  export WLR_RENDERER="${WLR_RENDERER:-pixman}"
+  export WLR_NO_HARDWARE_CURSORS=1
+fi
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+
+# Window decorations and the GTK dark/light hint follow the active theme file
+rocket-theme apply >/dev/null 2>&1 || true
+
+# Flathub is added for this user the first time there is a network; apps
+# installed from it need no administrator rights. Harmless when offline.
+if ! flatpak remotes --user 2>/dev/null | grep -q '^flathub'; then
+  ( flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 & )
+fi
+
+# systemd gives a PAM session service an ambient CAP_WAKE_ALARM, which every
+# program started in the session would inherit. Flatpak's sandbox (bubblewrap)
+# refuses to start with capabilities it does not expect, so drop them here.
+exec setpriv --ambient-caps=-all --inh-caps=-all labwc

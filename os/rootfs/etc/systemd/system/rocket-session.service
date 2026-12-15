@@ -1,0 +1,36 @@
+# The ModelRocket graphical session: the "rocket" user logged in on tty1
+# running the compositor, with no display manager or login prompt in between.
+# PAMName=login makes this a real logind session (seat access for the
+# compositor, a user systemd instance and D-Bus session for podman and flatpak).
+[Unit]
+Description=ModelRocket session
+After=systemd-user-sessions.service systemd-logind.service dbus.socket
+Wants=systemd-logind.service dbus.socket
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=simple
+User=rocket
+PAMName=login
+WorkingDirectory=~
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_SESSION_CLASS=user
+Environment=XDG_SEAT=seat0
+Environment=XDG_VTNR=1
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=/usr/libexec/rocket-session
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target
+Alias=display-manager.service

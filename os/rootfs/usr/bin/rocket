@@ -1,0 +1,16 @@
+#!/bin/bash
+# rocket run NAME [args]   start a ModelRocket app by name (or a path to a .js file)
+# rocket list              the installed apps
+APPS=/usr/share/rocket/apps
+case "${1:-}" in
+  run)
+    shift
+    name="${1:?usage: rocket run NAME}"; shift
+    if [ -f "$name" ]; then exec rocketjs "$name" "$@"; fi
+    if [ -f "$APPS/$name.js" ]; then exec rocketjs "$APPS/$name.js" "$@"; fi
+    echo "rocket: no app called $name" >&2; exit 1 ;;
+  list)
+    jq -r '.[] | "\(.id)\t\(.name)"' "$APPS/apps.json" ;;
+  *)
+    sed -n '2,3p' "$0" | sed 's/^# //'; exit 2 ;;
+esac

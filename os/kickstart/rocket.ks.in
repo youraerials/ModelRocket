@@ -1,0 +1,46 @@
+# ModelRocket base install: Rocky Linux minimal, unattended.
+#
+# This lays down only the base system and a way in (sshd, a "rocket" user with
+# sudo). Everything that makes it ModelRocket is added afterwards by
+# os/provision.sh, so that step can be rerun and iterated on without
+# reinstalling.
+#
+# @SSH_KEY@ and @DISK@ are filled in by vm/vm.sh.
+
+text
+cdrom
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+network --bootproto=dhcp --device=link --activate --hostname=modelrocket
+firewall --enabled --ssh
+selinux --enforcing
+
+# Development default; change it on a real install
+rootpw --lock
+user --name=rocket --groups=wheel --password=rocket --plaintext --gecos="Rocket"
+sshkey --username=rocket "@SSH_KEY@"
+
+zerombr
+clearpart --all --initlabel --drives=@DISK@
+ignoredisk --only-use=@DISK@
+autopart --type=plain --fstype=xfs --nohome
+bootloader --timeout=1
+
+reboot
+
+%packages --excludedocs
+@core
+openssh-server
+sudo
+rsync
+tar
+-plymouth
+-iwl*-firmware
+%end
+
+%post --log=/root/ks-post.log
+echo "rocket ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/rocket
+chmod 440 /etc/sudoers.d/rocket
+systemctl enable sshd
+%end

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Toggle the app launcher: close it if it is open, otherwise open it.
+if pkill -u "$UID" -f 'rocketjs .*/shell/launcher.js'; then exit 0; fi
+exec rocketjs /usr/share/rocket/apps/shell/launcher.js

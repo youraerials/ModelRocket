@@ -1,0 +1,79 @@
+# Builds the ModelRocket installer ISO for x86_64 and aarch64.
+#
+# Runs when a version tag (v*) is pushed, or by hand from the Actions tab.
+# Each architecture builds on a native runner inside a Rocky Linux container,
+# using the same os/build-iso.sh that "make iso" runs locally. The ISO and its
+# SHA256 are uploaded as a workflow artifact. (They are not attached to a
+# GitHub release: release assets are limited to 2 GB and the ISO is larger.)
+name: Installer ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      rocky_version:
+        description: Rocky Linux release to build on (the minimal ISO of this version is the base)
+        default: "10.3"
+  push:
+    tags: ["v*"]
+
+env:
+  ROCKY_VERSION: ${{ inputs.rocky_version || '10.3' }}
+
+jobs:
+  iso:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: quay.io/rockylinux/rockylinux:10
+    timeout-minutes: 90
+    steps:
+      - name: Tools for checkout
+        run: dnf -y -q install git tar gzip curl
+
+      - uses: actions/checkout@v4
+
+      - name: Cache the Rocky minimal ISO
+        id: base
+        uses: actions/cache@v4
+        with:
+          path: base/base.iso
+          key: rocky-${{ env.ROCKY_VERSION }}-${{ matrix.arch }}-minimal
+
+      - name: Download and verify the Rocky minimal ISO
+        if: steps.base.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          name="Rocky-${ROCKY_VERSION}-${{ matrix.arch }}-minimal.iso"
+          url="https://download.rockylinux.org/pub/rocky/${ROCKY_VERSION}/isos/${{ matrix.arch }}"
+          mkdir -p base && cd base
+          curl -sSL --fail -o CHECKSUM "$url/CHECKSUM"
+          curl -sSL --fail --retry 5 -o "$name" "$url/$name"
+          # CHECKSUM is in BSD format: SHA256 (file) = hash
+          grep "($name)" CHECKSUM | sha256sum -c -
+          mv "$name" base.iso
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          mkdir -p dist
+          bash os/build-iso.sh base/base.iso "dist/ModelRocket-${version}-${{ matrix.arch }}.iso"
+          ls -lh dist
+          cat dist/*.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModelRocket-${{ matrix.arch }}-iso
+          path: |
+            dist/*.iso
+            dist/*.sha256
+          compression-level: 0
+          if-no-files-found: error

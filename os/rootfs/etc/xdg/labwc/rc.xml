@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- labwc configuration for ModelRocket. The compositor only places and
+     decorates windows; the panel, launcher and wallpaper are rocketjs apps. -->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+    <gap>6</gap>
+  </core>
+
+  <theme>
+    <name>Rocket</name>
+    <cornerRadius>8</cornerRadius>
+    <font place="ActiveWindow" name="Noto Sans" size="10" weight="bold"/>
+    <font place="InactiveWindow" name="Noto Sans" size="10"/>
+  </theme>
+
+  <placement>
+    <policy>cascade</policy>
+  </placement>
+
+  <keyboard>
+    <default/>
+    <keybind key="W-space"><action name="Execute" command="rocket-launcher"/></keybind>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="rocket-launcher"/></keybind>
+    <keybind key="W-q"><action name="Close"/></keybind>
+    <keybind key="W-f"><action name="ToggleMaximize"/></keybind>
+    <keybind key="W-Return"><action name="Execute" command="rocket run assistant"/></keybind>
+  </keyboard>
+
+  <mouse>
+    <default/>
+  </mouse>
+</labwc_config>

@@ -1,0 +1,39 @@
+# The local model server: Gemma under llama.cpp, as a rootless podman
+# container managed by the user's systemd (a quadlet).
+#
+# Isolation: the container has no network interface at all. The model is
+# mounted read-only, the root filesystem is read-only, and every capability
+# is dropped. The only channel is the unix socket in %t/rocket-llm, which
+# apps reach with LLM.chat() from services.js.
+#
+# To change settings for one user, add a drop-in:
+#   ~/.config/containers/systemd/rocket-llm.container.d/local.conf
+[Unit]
+Description=ModelRocket model server (Gemma on llama.cpp)
+ConditionPathExists=%h/.local/share/rocket/models/current.gguf
+
+[Container]
+ContainerName=rocket-llm
+Image=ghcr.io/ggml-org/llama.cpp:server
+Pull=never
+Network=none
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+Volume=%h/.local/share/rocket/models:/models:ro,z
+Volume=%t/rocket-llm:/run/llm:z
+Environment=LLAMA_ARG_MODEL=/models/current.gguf
+Environment=LLAMA_ARG_HOST=/run/llm/llama.sock
+Environment=LLAMA_ARG_CTX_SIZE=16384
+Environment=LLAMA_ARG_JINJA=1
+Environment=LLAMA_ARG_N_PARALLEL=1
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p %t/rocket-llm
+ExecStartPre=/usr/bin/rm -f %t/rocket-llm/llama.sock
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

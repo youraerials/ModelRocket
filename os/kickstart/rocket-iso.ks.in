@@ -1,0 +1,61 @@
+# ModelRocket installer kickstart, embedded in the ISO by os/build-iso.sh.
+#
+# Everything is installed from the ISO itself: the Rocky base from the
+# original media and ModelRocket with all its dependencies from the
+# "modelrocket" repository that build-iso.sh adds. No network is needed.
+#
+# @STORAGE@ is empty by default, so the installer stops and asks which disk to
+# use: nothing is erased unasked.
+
+text
+cdrom
+repo --name=modelrocket --baseurl=file:///run/install/repo/modelrocket-repo
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+network --bootproto=dhcp --device=link --activate --hostname=modelrocket
+firewall --enabled --ssh
+selinux --enforcing
+
+rootpw --lock
+# Change this password after the first login
+user --name=rocket --groups=wheel --password=rocket --plaintext --gecos="Rocket"
+@SSHKEY@
+@STORAGE@
+bootloader --timeout=1
+reboot
+
+%packages --excludedocs
+@core
+modelrocket
+openssh-server
+sudo
+-plymouth
+-iwl*-firmware
+%end
+
+%post --log=/root/ks-post.log
+echo "rocket ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/rocket
+chmod 440 /etc/sudoers.d/rocket
+
+# Boot straight into the ModelRocket session
+systemctl disable getty@tty1.service
+systemctl enable sshd rocket-session.service
+systemctl set-default graphical.target
+
+# Let the user's containers (the model server) run without an open login
+mkdir -p /var/lib/systemd/linger
+touch /var/lib/systemd/linger/rocket
+
+# The install used the repository on the ISO; afterwards packages come from
+# the network. EPEL and CRB are where wlroots and its dependencies get updates.
+cat > /etc/yum.repos.d/epel.repo <<'REPO'
+[epel]
+name=Extra Packages for Enterprise Linux $releasever - $basearch
+metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+enabled=1
+gpgcheck=1
+gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-$releasever
+REPO
+sed -i '/^\[crb\]/,/^\[/ s/^enabled=0/enabled=1/' /etc/yum.repos.d/rocky.repo 2>/dev/null || true
+%end

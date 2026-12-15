@@ -1,0 +1,25 @@
+{
+  "name": "Rocket Light",
+  "scheme": "light",
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#F6F8FA",
+    "raised": "#EAEEF2",
+    "hover": "#D8DEE4",
+    "border": "#D0D7DE",
+    "text": "#1F2328",
+    "secondary": "#59636E",
+    "dim": "#8C959F",
+    "track": "#E6EAEF",
+    "accent": "#0969DA",
+    "accentText": "#FFFFFF",
+    "good": "#1A7F37",
+    "warn": "#9A6700",
+    "bad": "#CF222E",
+    "wallpaper": "#DCE6F2",
+    "wallpaperGlow": "#0969DA",
+    "overlay": "#1F232866"
+  },
+  "fonts": { "regular": "Sans", "bold": "Sans Bold", "mono": "Monospace" },
+  "radius": 8
+}
