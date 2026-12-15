@@ -1,15 +1,14 @@
 # ModelRocket installer kickstart, embedded in the ISO by os/build-iso.sh.
 #
-# Everything is installed from the ISO itself: the Rocky base from the
-# original media and ModelRocket with all its dependencies from the
-# "modelrocket" repository that build-iso.sh adds. No network is needed.
+# Everything is installed from the ISO itself: build-iso.sh replaces the
+# media's package repository with one holding the Rocky base, ModelRocket and
+# all its dependencies. No network is needed.
 #
 # @STORAGE@ is empty by default, so the installer stops and asks which disk to
 # use: nothing is erased unasked.
 
 text
 cdrom
-repo --name=modelrocket --baseurl=file:///run/install/repo/modelrocket-repo
 lang en_US.UTF-8
 keyboard us
 timezone UTC --utc
@@ -24,6 +23,9 @@ user --name=rocket --groups=wheel --password=rocket --plaintext --gecos="Rocket"
 @STORAGE@
 bootloader --timeout=1
 reboot
+
+%addon com_redhat_kdump --disable
+%end
 
 %packages --excludedocs
 @core
@@ -47,7 +49,7 @@ systemctl set-default graphical.target
 mkdir -p /var/lib/systemd/linger
 touch /var/lib/systemd/linger/rocket
 
-# The install used the repository on the ISO; afterwards packages come from
+# The install used the packages on the ISO; afterwards packages come from
 # the network. EPEL and CRB are where wlroots and its dependencies get updates.
 cat > /etc/yum.repos.d/epel.repo <<'REPO'
 [epel]

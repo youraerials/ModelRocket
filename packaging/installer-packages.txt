@@ -1,0 +1,39 @@
+# What the installer puts on a ModelRocket machine, one package or @group per
+# line. os/build-iso.sh resolves this list as a single install transaction and
+# puts every resulting package on the ISO, so the added repository is complete
+# and consistent on its own. Lines for one architecture end in [x86_64] or [aarch64].
+#
+# The first block mirrors %packages in os/kickstart/rocket-iso.ks.in.
+@core
+modelrocket
+openssh-server
+sudo
+
+# What the installer adds by itself for the kickstart's settings: a kernel and
+# boot loader, filesystem tools, firewall, time sync, SELinux policy, locale.
+kernel
+grub2-tools
+grub2-tools-extra
+grubby
+efibootmgr
+grub2-efi-x64 [x86_64]
+shim-x64 [x86_64]
+grub2-pc [x86_64]
+grub2-pc-modules [x86_64]
+grub2-efi-aa64 [aarch64]
+shim-aa64 [aarch64]
+xfsprogs
+e2fsprogs
+dosfstools
+lvm2
+cryptsetup
+firewalld
+chrony
+authselect
+selinux-policy-targeted
+NetworkManager
+glibc-langpack-en
+langpacks-en
+dracut-config-rescue
+kexec-tools
+kdump-utils

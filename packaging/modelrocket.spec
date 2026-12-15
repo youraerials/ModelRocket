@@ -7,9 +7,9 @@ Name:           modelrocket
 Version:        %{mr_version}
 Release:        1%{?dist}
 Summary:        Minimal JavaScript desktop with local models in containers
-# Set this to the project's licence before distributing. The bundled
-# QuickJS-ng (runtime/vendor/quickjs) is MIT.
-License:        LicenseRef-ModelRocket AND MIT
+# The bundled QuickJS-ng (runtime/vendor/quickjs) is MIT as well; its licence
+# file is installed beside the project's.
+License:        MIT
 Source0:        modelrocket-%{version}.tar.gz
 
 BuildRequires:  gcc make pkgconf-pkg-config
@@ -33,6 +33,8 @@ theme tools, and the container unit for the local Gemma model.
 %autosetup -n modelrocket-%{version}
 
 %build
+# Two files named LICENSE cannot be installed side by side
+cp runtime/vendor/quickjs/LICENSE runtime/vendor/quickjs/LICENSE.quickjs
 make -C runtime %{?_smp_mflags}
 
 %install
@@ -50,6 +52,8 @@ ROCKET_LIB=%{buildroot}%{_datadir}/rocket/lib %{buildroot}%{_bindir}/rocketjs \
 %{_bindir}/rocket-theme apply --system >/dev/null 2>&1 || :
 
 %files
+%license LICENSE
+%license runtime/vendor/quickjs/LICENSE.quickjs
 %{_bindir}/rocketjs
 %{_bindir}/rocket
 %{_bindir}/rocket-launcher

@@ -103,3 +103,9 @@ In the Pods app the model does not execute anything itself. It asks for a tool
 `podman exec` inside that task's container, which has no network unless the
 task was started with it allowed, and can see only its own workspace under
 `~/Rocket/tasks/`.
+
+## Licence
+
+MIT; see `LICENSE`. The bundled QuickJS-ng in `runtime/vendor/quickjs` is also
+MIT, under its own copyright (see the `LICENSE` file there). labwc, which the
+installer ISO carries as a separate program, is GPL-2.0.

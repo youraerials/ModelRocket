@@ -1,20 +1,25 @@
 # Builds the ModelRocket installer ISO for x86_64 and aarch64.
 #
-# Runs when a version tag (v*) is pushed, or by hand from the Actions tab.
+# Runs when a GitHub release is published, and can be started by hand from the
+# Actions tab. It does not run on pushes or pull requests.
+#
 # Each architecture builds on a native runner inside a Rocky Linux container,
-# using the same os/build-iso.sh that "make iso" runs locally. The ISO and its
-# SHA256 are uploaded as a workflow artifact. (They are not attached to a
-# GitHub release: release assets are limited to 2 GB and the ISO is larger.)
+# using the same os/build-iso.sh that "make iso" runs locally. On a release
+# the ISOs and their SHA256 files are attached to it. GitHub limits a release
+# file to 2 GiB; an ISO over that stays available as a workflow artifact and
+# the run says so.
+#
+# To cut a release: set VERSION, commit, then publish a release tagged v<VERSION>.
 name: Installer ISO
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       rocky_version:
         description: Rocky Linux release to build on (the minimal ISO of this version is the base)
         default: "10.3"
-  push:
-    tags: ["v*"]
 
 env:
   ROCKY_VERSION: ${{ inputs.rocky_version || '10.3' }}
@@ -33,6 +38,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container:
       image: quay.io/rockylinux/rockylinux:10
+      # Remastering rebuilds the ISO's EFI boot image, which needs loop devices
+      options: --privileged
     timeout-minutes: 90
     steps:
       - name: Tools for checkout
@@ -64,6 +71,10 @@ jobs:
         run: |
           set -euo pipefail
           version="$(cat VERSION)"
+          tag="${{ github.event.release.tag_name }}"
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
+            echo "::warning::Release tag $tag does not match the VERSION file ($version). The ISO is named after VERSION."
+          fi
           mkdir -p dist
           bash os/build-iso.sh base/base.iso "dist/ModelRocket-${version}-${{ matrix.arch }}.iso"
           ls -lh dist
@@ -77,3 +88,37 @@ jobs:
             dist/*.sha256
           compression-level: 0
           if-no-files-found: error
+
+  # Attach the ISOs to the release that started this run
+  release:
+    name: Attach to release
+    if: github.event_name == 'release'
+    needs: iso
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          limit=$((2 * 1024 * 1024 * 1024))
+          cd dist
+          ls -l
+          for iso in *.iso; do
+            size=$(stat -c %s "$iso")
+            if [ "$size" -lt "$limit" ]; then
+              gh release upload "$TAG" "$iso" "$iso.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+              echo "Attached $iso to $TAG" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::$iso is $size bytes, over GitHub's 2 GiB limit for release files. It was not attached; download it from this run's artifacts."
+              echo "$iso is too large for a release file; it is in this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
